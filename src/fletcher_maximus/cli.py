@@ -71,7 +71,7 @@ def cli():
                                 "Can also specify rotamers as integers (check what rotamer you want using an"
                                 "experimental structure first!)."
                                 "Each motif: anchor,targets:distance."
-                                "Example: --motifs \"H:3,A,F:3:6.0 | H~D""
+                                "Example: --motifs \"H:3,A,F:3:6.0 | H~D"
                                 "Which means a histidine in rotamer 3, an alanine and a phenylalanine in"
                                 "in rotamer 3 with all residues' last atom (PDB order) within 6 Å,"
                                 "with another histidine or aspartic acid, separated by PROXIMITY.", \
