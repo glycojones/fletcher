@@ -235,6 +235,11 @@ def find_structural_motifs ( filename = "",
     first_residues = gemmi.Selection ( '(' + residue_info_list_of_dict[0][0]['name'] + ')' )
 
     list_of_hits = []
+    seen_hits = set()
+
+    valid_target_names = {entry['name'] for slot in residue_info_list_of_dict[1:] for entry in slot}
+    rotamer_cache = {}
+
 
     for model in first_residues.models(af_model):
         for chain in first_residues.chains(model):
@@ -261,33 +266,47 @@ def find_structural_motifs ( filename = "",
                         continue  # Skip neighbour search – no targets to find
 
                     marks = neighbour_search.find_neighbors(residue[-1], 0, distance)
+                    seen_neighbours = set()
 
                     for mark in marks:
                         cra = mark.to_cra(af_model[0])
+                        res_key = (cra.chain.name, cra.residue.seqid.num)
+                        
+                        if res_key in seen_neighbours:
+                            continue
+                        seen_neighbours.add(res_key)
+                        
+                        if cra.residue.name not in valid_target_names:
+                            continue
+                        
+                        if res_key not in rotamer_cache:
+                            rotamer_cache[res_key] = str(get_classification(cra.residue.name, calculate_chis(cra.residue)))
 
                         candidate = {
                             'chain': str(cra.chain.name),
                             'name': cra.residue.name,
-                            'seqid': str(cra.residue.seqid.num),  
-                            'rotamer': str(get_classification(cra.residue.name, calculate_chis(cra.residue))),
+                            'seqid': str(cra.residue.seqid),  
+                            'rotamer': rotamer_cache[res_key],
                             'plddt': ('LOW PLDDT: %.2f' % cra.residue[-1].b_iso) if cra.residue[-1].b_iso < min_plddt else ('%.2f' % cra.residue[-1].b_iso),
                             'coordinates': cra.residue[-1].pos.tolist()
                         }
-
                         for i, entry in enumerate(residue_info_list_of_dict[1:], start=1):
-                            if not hit[i]: 
-                                for entry_entry in entry:
-                                    if candidate['name'] == entry_entry['name']:
-                                        if candidate['rotamer'] == entry_entry['rotamer'] or \
-                                        'None' in (candidate['rotamer'], entry_entry['rotamer']):
-                                            if all(candidate not in h for h in hit):
-                                                hit[i].append(candidate)
-                                                if all(len(slot) > 0 for slot in hit):
+                            for entry_entry in entry:
+                                if candidate['name'] == entry_entry['name']:
+                                    if candidate['rotamer'] == entry_entry['rotamer'] or \
+                                    'None' in (candidate['rotamer'], entry_entry['rotamer']):
+                                        if candidate not in hit[i]:
+                                            hit[i].append(candidate)
+                                            
+                    if all(len(slot) > 0 for slot in hit):
+                        for combo in itertools.product(*hit):
+                            if len({(r['chain'], r['seqid']) for r in combo}) == len(combo):
+                                hit_sig = tuple(sorted((r['chain'], r['seqid'], r['name']) for r in combo))
+                                if hit_sig not in seen_hits:
+                                    seen_hits.add(hit_sig)
+                                    list_of_hits.append([[r] for r in combo])
 
-                                                    hit_string = json.dumps(hit, sort_keys = False, indent=2)
-                                                    if hit_string not in list_of_hits:
-                                                        list_of_hits.append(hit)    
-                                                        break 
+
 
     for idx, hit in enumerate(list_of_hits, start=1):
         print(f"Hit {idx}:\n{json.dumps(hit, sort_keys = False, indent=2)}\n")                                                  
@@ -312,5 +331,4 @@ def find_structural_motifs ( filename = "",
     else :
         print ("\nNo results found :-( \n")
     return list_of_hits
-
 
